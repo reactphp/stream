@@ -138,16 +138,11 @@ final class WritableResourceStream extends EventEmitter implements WritableStrea
 
         \restore_error_handler();
 
-        // Only report errors if *nothing* could be sent and an error has been raised.
-        // Ignore non-fatal warnings if *some* data could be sent.
-        // Any hard (permanent) error will fail to send any data at all.
-        // Sending excessive amounts of data will only flush *some* data and then
-        // report a temporary error (EAGAIN) which we do not raise here in order
-        // to keep the stream open for further tries to write.
-        // Should this turn out to be a permanent error later, it will eventually
-        // send *nothing* and we can detect this.
-        if (($sent === 0 || $sent === false) && $error !== null) {
-            $this->emit('error', array(new \RuntimeException('Unable to write to stream: ' . $error)));
+        // A failed write can return false without a warning. Zero bytes without
+        // a warning or a partial write (even with a warning) can be retried.
+        if ($sent === false || ($sent === 0 && $error !== null)) {
+            $message = 'Unable to write to stream' . ($error !== null ? ': ' . $error : '');
+            $this->emit('error', array(new \RuntimeException($message)));
             $this->close();
 
             return;
