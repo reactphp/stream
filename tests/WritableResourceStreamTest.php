@@ -497,6 +497,30 @@ class WritableResourceStreamTest extends TestCase
         $this->assertSame('', $filterBuffer);
     }
 
+    public function testWriteRetriesZeroBytesButClosesOnFailureWithoutWarning()
+    {
+        if (PHP_VERSION_ID < 80000) {
+            $this->markTestSkipped('Tests silent write failures on PHP 8+');
+        }
+
+        stream_wrapper_register('failingwrite', 'React\Tests\Stream\FailingWriteWrapper');
+        $stream = fopen('failingwrite://test', 'w');
+        stream_wrapper_unregister('failingwrite');
+
+        $loop = $this->createLoopMock();
+        $loop->expects($this->once())->method('removeWriteStream')->with($stream);
+        $buffer = new WritableResourceStream($stream, $loop);
+        $buffer->on('error', $this->expectCallableOnceWith(new \RuntimeException('Unable to write to stream')));
+        $buffer->on('close', $this->expectCallableOnce());
+
+        $buffer->write('foo');
+        $buffer->handleWrite();
+        $this->assertTrue($buffer->isWritable());
+
+        $buffer->handleWrite();
+        $this->assertFalse($buffer->isWritable());
+    }
+
     public function testWritingToClosedStream()
     {
         if ('Darwin' === PHP_OS) {
